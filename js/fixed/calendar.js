@@ -72,23 +72,59 @@ async function renderFixedCalendar() {
                 <span class="text-[11px] font-bold text-white">${i}</span>
                 <i class="fas fa-exclamation-triangle text-amber-500 text-[10px] mt-0.5"></i>
             `;
-        } else if (driverId) {
-            const driver = state.members.find(m => m.user_id === driverId);
-            cell.style.borderColor = driver?.color || '#334155';
-
-            let symbol = '';
+        } else if (trip?.type === 'single' || driverId) {
             if (trip?.type === 'single') {
-                symbol = '<i class="fas fa-car text-yellow-400 text-[10px] my-0.5"></i>';
-            } else if (trip?.status === 'substituted') {
-                symbol = '<i class="fas fa-exchange-alt text-indigo-400 text-[10px] my-0.5"></i>';
-            } else if (trip?.status === 'debt_settled') {
-                symbol = '<i class="fas fa-handshake text-emerald-400 text-[10px] my-0.5"></i>';
-            }
+                const singleTrips = typeof getSingleTripsFromRow === 'function' ? getSingleTripsFromRow(trip) : [];
+                if (singleTrips.length > 1) {
+                    const driverColors = singleTrips.map(st => {
+                        const drv = state.members.find(m => m.user_id === st.driverId);
+                        return drv?.color || '#6366f1';
+                    });
+                    const step = 360 / driverColors.length;
+                    const stops = driverColors
+                        .map((col, idx) => `${col} ${Math.round(idx * step)}deg ${Math.round((idx + 1) * step)}deg`)
+                        .join(', ');
+                    const innerBg = isPast ? '#1e293b' : '#0f172a';
+                    cell.style.borderStyle = 'solid';
+                    cell.style.borderColor = 'transparent';
+                    cell.style.background = `linear-gradient(${innerBg}, ${innerBg}) padding-box, conic-gradient(${stops}) border-box`;
 
-            cell.innerHTML = `
-                <span class="text-[11px] font-bold text-white">${i}</span>
-                ${symbol}
-            `;
+                    const dotsHtml = driverColors.slice(0, 5).map(col =>
+                        `<span class="w-1.5 h-1.5 rounded-full inline-block" style="background: ${escapeHtml(col)}"></span>`
+                    ).join('');
+
+                    cell.innerHTML = `
+                        <span class="text-[11px] font-bold text-white leading-none">${i}</span>
+                        <span class="inline-flex items-center gap-0.5 text-yellow-400 text-[9px] font-black leading-none mt-0.5 tabular-nums">
+                            <i class="fas fa-car text-[9px]"></i>×${singleTrips.length}
+                        </span>
+                        <div class="flex items-center justify-center gap-0.5 mt-0.5">${dotsHtml}</div>
+                    `;
+                } else {
+                    const onlyDriverId = singleTrips[0]?.driverId || driverId;
+                    const driver = state.members.find(m => m.user_id === onlyDriverId);
+                    cell.style.borderColor = driver?.color || '#334155';
+                    cell.innerHTML = `
+                        <span class="text-[11px] font-bold text-white">${i}</span>
+                        <i class="fas fa-car text-yellow-400 text-[10px] my-0.5"></i>
+                    `;
+                }
+            } else {
+                const driver = state.members.find(m => m.user_id === driverId);
+                cell.style.borderColor = driver?.color || '#334155';
+
+                let symbol = '';
+                if (trip?.status === 'substituted') {
+                    symbol = '<i class="fas fa-exchange-alt text-indigo-400 text-[10px] my-0.5"></i>';
+                } else if (trip?.status === 'debt_settled') {
+                    symbol = '<i class="fas fa-handshake text-emerald-400 text-[10px] my-0.5"></i>';
+                }
+
+                cell.innerHTML = `
+                    <span class="text-[11px] font-bold text-white">${i}</span>
+                    ${symbol}
+                `;
+            }
         } else {
             cell.innerHTML = `<span class="text-[11px] font-bold text-slate-600">${i}</span>`;
         }

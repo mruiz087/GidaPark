@@ -214,6 +214,15 @@ const translations = {
         'fixed.icono_puntual': 'Puntual',
         'fixed.icono_relevo': 'Relevo',
         'fixed.icono_deuda': 'Deuda',
+        'fixed.viajes_puntuales_dia': 'Viajes puntuales del día',
+        'fixed.ofrecer_otro_coche': 'Ofrecer otro coche',
+        'fixed.ya_eres_conductor': 'Ya conduces un viaje hoy',
+        'fixed.ya_eres_pasajero': 'Ya vas como pasajero con otro conductor',
+        'fixed.apuntado_en_este_viaje': 'Apuntado en este coche',
+        'fixed.sin_pasajeros': 'Sin pasajeros todavía',
+        'fixed.confirm_festivo_anula_puntuales': 'Este día ya tiene viajes puntuales creados. Si lo marcas como festivo se anularán esos viajes y sus deudas asociadas. ¿Continuar?',
+        'fixed.viaje_hoy_con': 'Viajas hoy con',
+        'fixed.varios_viajes_hoy': 'viajes puntuales hoy',
 
         // ===== PARKING =====
         'parking.title': '🅿️ Plazas parking',
@@ -513,6 +522,15 @@ const translations = {
         'fixed.icono_puntual': 'Noizbehinkakoa',
         'fixed.icono_relevo': 'Txanda',
         'fixed.icono_deuda': 'Zorra',
+        'fixed.viajes_puntuales_dia': 'Eguneko noizbehinkako bidaiak',
+        'fixed.ofrecer_otro_coche': 'Beste auto bat eskaini',
+        'fixed.ya_eres_conductor': 'Gaur dagoeneko gidaria zara',
+        'fixed.ya_eres_pasajero': 'Beste gidari batekin zoaz jada',
+        'fixed.apuntado_en_este_viaje': 'Auto honetan apuntatuta',
+        'fixed.sin_pasajeros': 'Oraindik bidaiaririk gabe',
+        'fixed.confirm_festivo_anula_puntuales': 'Egun honek baditu noizbehinkako bidaiak sortuta. Jai eguna markatzen baduzu, bidaia horiek eta lotutako zorrak baliogabetuko dira. Jarraitu?',
+        'fixed.viaje_hoy_con': 'Gaur honekin zoaz:',
+        'fixed.varios_viajes_hoy': 'noizbehinkako bidaia gaur',
 
         // ===== PARKING =====
         'parking.title': '🅿️ Aparkaleku plazak',

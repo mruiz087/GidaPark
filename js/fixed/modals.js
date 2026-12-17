@@ -28,18 +28,25 @@ async function abrirMenuViaje(dStr, trip, driverId) {
 
     const esMiTurno = driverId === currentUser.id;
     const estaVacante = trip?.status === 'pending_relevo';
-    const esSoyCreador = trip?.creator_id === currentUser.id;
+    const hasRoutineOnDay = Boolean(typeof getRecommendedDriver === 'function' ? getRecommendedDriver(dStr) : driverId);
 
     [btnRelevar, btnPedirRelevo, btnCanjearDeuda, btnCrearRutina, btnCrearPuntual, btnFestivo,
         btnNadie, btnUnirsePuntual, btnEliminarViaje, btnBajarseViaje].forEach(b => b?.classList.add('hidden'));
 
-    if (btnFestivo) btnFestivo.innerText = t('fixed.festivo');
+    if (btnFestivo) {
+        btnFestivo.innerText = t('fixed.festivo');
+        btnFestivo.classList.remove('col-span-2');
+    }
     if (btnNadie) btnNadie.innerText = t('fixed.nadie_va');
+    if (btnCrearPuntual) btnCrearPuntual.innerText = t('fixed.viaje_puntual');
 
     if (!trip && !driverId) {
         setupActions.classList.remove('hidden');
-        statusActions.classList.add('hidden');
-        if (pasajerosList) pasajerosList.classList.add('hidden');
+        statusActions.classList.remove('hidden');
+        if (pasajerosList) {
+            pasajerosList.innerHTML = '';
+            pasajerosList.classList.add('hidden');
+        }
         subtitle.innerText = t('fixed.dia_sin_planificar');
 
         const currentMember = state.members.find(m => m.user_id === currentUser.id);
@@ -47,6 +54,7 @@ async function abrirMenuViaje(dStr, trip, driverId) {
 
         if (isOnLeave) {
             subtitle.innerText = t('fixed.no_crear_baja');
+            setupActions.classList.add('hidden');
         } else {
             const tieneRutina = currentGroup?.metadata?.rutina?.dias?.length > 0;
             if (tieneRutina) {
@@ -56,151 +64,211 @@ async function abrirMenuViaje(dStr, trip, driverId) {
                 btnCrearPuntual?.classList.remove('hidden');
             }
         }
+
+        if (btnFestivo) {
+            btnFestivo.classList.remove('hidden');
+            btnFestivo.classList.add('col-span-2');
+            btnFestivo.onclick = () => marcarEspecial('holiday');
+        }
+    } else if (trip?.type === 'single') {
+        const singleTrips = getSingleTripsFromRow(trip);
+        const currentMember = state.members.find(m => m.user_id === currentUser.id);
+        const isOnLeave = currentMember?.is_on_leave || false;
+        const isDriverAny = singleTrips.some(st => st.driverId === currentUser.id);
+        const isPassengerAny = singleTrips.some(st => st.pasajeros.includes(currentUser.id));
+
+        if (singleTrips.length === 1) {
+            const conductor = state.members.find(m => m.user_id === singleTrips[0].driverId);
+            subtitle.innerText = `${t('fixed.viaje_puntual_de')} ${conductor?.display_name || '---'}`;
+        } else {
+            subtitle.innerText = `${singleTrips.length} ${t('fixed.viajes_puntuales_dia')}`;
+        }
+        if (isOnLeave && !isDriverAny && !isPassengerAny) {
+            subtitle.innerText = t('fixed.no_unir_baja');
+        }
+
+        if (pasajerosList) {
+            pasajerosList.innerHTML = `
+                <div class="space-y-3">
+                    ${singleTrips.map(sub => {
+                        const conductor = state.members.find(m => m.user_id === sub.driverId);
+                        const isThisDriver = sub.driverId === currentUser.id;
+                        const isOwner = isThisDriver || sub.creatorId === currentUser.id;
+                        const isJoinedThis = sub.pasajeros.includes(currentUser.id);
+
+                        const pasajerosInfo = sub.pasajeros
+                            .map(pId => {
+                                const p = state.members.find(m => m.user_id === pId);
+                                return p ? { id: pId, nombre: p.display_name, color: p.color } : null;
+                            })
+                            .filter(Boolean);
+
+                        let actionHtml = '';
+                        if (isOwner) {
+                            actionHtml = `
+                                <button type="button" data-single-action="delete" data-trip-id="${escapeHtml(sub.id)}"
+                                    class="w-full bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 py-2.5 rounded-xl font-bold uppercase text-[10px] transition-colors">
+                                    ${t('fixed.eliminar_viaje')}
+                                </button>
+                            `;
+                        } else if (isJoinedThis) {
+                            actionHtml = `
+                                <button type="button" data-single-action="leave" data-trip-id="${escapeHtml(sub.id)}"
+                                    class="w-full bg-orange-600/20 hover:bg-orange-600/30 text-orange-400 border border-orange-500/30 py-2.5 rounded-xl font-bold uppercase text-[10px] transition-colors">
+                                    ${t('fixed.bajarse_viaje')}
+                                </button>
+                            `;
+                        } else if (!isDriverAny && !isPassengerAny && !isOnLeave) {
+                            actionHtml = `
+                                <button type="button" data-single-action="join" data-trip-id="${escapeHtml(sub.id)}"
+                                    class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl font-black uppercase text-[10px] flex items-center justify-center gap-2 transition-colors">
+                                    ${t('fixed.unirse_al_viaje')}
+                                </button>
+                            `;
+                        } else if (isDriverAny) {
+                            actionHtml = `<p class="text-[10px] text-amber-400/80 font-bold text-center uppercase">${t('fixed.ya_eres_conductor')}</p>`;
+                        } else if (isPassengerAny) {
+                            actionHtml = `<p class="text-[10px] text-indigo-300/80 font-bold text-center uppercase">${t('fixed.ya_eres_pasajero')}</p>`;
+                        }
+
+                        return `
+                            <div class="bg-slate-900/60 p-3.5 rounded-xl space-y-2.5 border border-slate-700/80">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <div class="w-3.5 h-3.5 rounded-full shrink-0" style="background: ${escapeHtml(conductor?.color || '#6366f1')}"></div>
+                                        <span class="text-sm font-black text-white truncate">${escapeHtml(conductor?.display_name || t('fixed.conductor'))}</span>
+                                        ${isThisDriver ? `<span class="text-[9px] font-black text-indigo-400 uppercase shrink-0">(${t('shared.tu')})</span>` : ''}
+                                    </div>
+                                    <span class="text-[10px] font-black text-slate-400 uppercase shrink-0 tabular-nums">
+                                        <i class="fas fa-users text-emerald-400 mr-1"></i>${pasajerosInfo.length}
+                                    </span>
+                                </div>
+                                ${pasajerosInfo.length > 0 ? `
+                                    <div class="space-y-1.5 pt-2 border-t border-slate-800">
+                                        ${pasajerosInfo.map(p => `
+                                            <div class="flex items-center gap-2.5 bg-slate-800/90 px-2.5 py-2 rounded-lg">
+                                                <div class="w-3 h-3 rounded-full shrink-0" style="background: ${escapeHtml(p.color || '#6366f1')}"></div>
+                                                <span class="text-xs font-bold text-slate-100 truncate">${escapeHtml(p.nombre)}</span>
+                                                ${p.id === currentUser.id ? `<span class="text-[8px] font-black text-indigo-400 ml-auto uppercase shrink-0">(${t('shared.tu')})</span>` : ''}
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                ` : `
+                                    <p class="text-[10px] text-slate-500 italic pt-1 border-t border-slate-800">${t('fixed.sin_pasajeros')}</p>
+                                `}
+                                ${actionHtml ? `<div class="pt-1">${actionHtml}</div>` : ''}
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+
+            pasajerosList.querySelectorAll('[data-single-action]').forEach(btn => {
+                const action = btn.dataset.singleAction;
+                const tripId = btn.dataset.tripId;
+                if (action === 'delete') btn.onclick = () => eliminarViajePuntual(tripId);
+                else if (action === 'leave') btn.onclick = () => bajarseViajePuntual(trip, tripId);
+                else if (action === 'join') btn.onclick = () => ejecutarUnionPuntual(trip, tripId);
+            });
+
+            pasajerosList.classList.remove('hidden');
+        }
+
+        if (!isDriverAny && !isPassengerAny && !isOnLeave) {
+            setupActions.classList.remove('hidden');
+            if (btnCrearPuntual) {
+                btnCrearPuntual.innerText = t('fixed.ofrecer_otro_coche');
+                btnCrearPuntual.classList.remove('hidden');
+            }
+        } else {
+            setupActions.classList.add('hidden');
+        }
+
+        statusActions.classList.remove('hidden');
+        if (btnFestivo) {
+            btnFestivo.classList.remove('hidden');
+            btnFestivo.classList.add('col-span-2');
+            btnFestivo.onclick = () => marcarEspecial('holiday');
+        }
     } else {
         setupActions.classList.add('hidden');
         statusActions.classList.remove('hidden');
+        if (pasajerosList) {
+            pasajerosList.innerHTML = '';
+            pasajerosList.classList.add('hidden');
+        }
 
-        if (trip?.type === 'single') {
-            const conductor = state.members.find(m => m.user_id === driverId);
-            subtitle.innerText = t('fixed.viaje_puntual_de') + " " + (conductor?.display_name || '---');
-
-            const pasajeros = trip.metadata?.pasajeros || [];
-            const yaEstoyUnido = pasajeros.includes(currentUser.id);
-
-            if (pasajerosList) {
-                const pasajerosInfo = pasajeros
-                    .map(pId => {
-                        const p = state.members.find(m => m.user_id === pId);
-                        return p ? { id: pId, nombre: p.display_name, color: p.color } : null;
-                    })
-                    .filter(Boolean);
-
-                if (pasajerosInfo.length > 0) {
-                    pasajerosList.innerHTML = `
-                        <div class="bg-slate-900/50 p-4 rounded-xl space-y-3 border border-slate-700">
-                            <div class="flex items-center gap-2 mb-3">
-                                <i class="fas fa-steering-wheel text-indigo-400 text-sm"></i>
-                                <span class="text-xs font-black uppercase text-slate-400">${t('fixed.conductor')}</span>
-                            </div>
-                            <div class="flex items-center gap-3 bg-slate-800 p-3 rounded-lg">
-                                <div class="w-4 h-4 rounded-full" style="background: ${conductor?.color || '#6366f1'}"></div>
-                                <span class="text-sm font-bold text-white">${escapeHtml(conductor?.display_name || t('fixed.conductor'))}</span>
-                            </div>
-                            <div class="pt-3 border-t border-slate-700">
-                                <div class="flex items-center gap-2 mb-3">
-                                    <i class="fas fa-users text-emerald-400 text-sm"></i>
-                                    <span class="text-xs font-black uppercase text-slate-400">${t('fixed.pasajeros')} (${pasajerosInfo.length})</span>
-                                </div>
-                                <div class="space-y-2">
-                                    ${pasajerosInfo.map(p => `
-                                        <div class="flex items-center gap-3 bg-slate-800 p-3 rounded-lg">
-                                            <div class="w-4 h-4 rounded-full" style="background: ${escapeHtml(p.color)}"></div>
-                                            <span class="text-sm font-bold text-white">${escapeHtml(p.nombre)}</span>
-                                            ${p.id === currentUser.id ? `<span class="text-[8px] font-black text-indigo-400 ml-auto uppercase">(${t('shared.tu')})</span>` : ''}
-                                        </div>
-                                    `).join('')}
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                    pasajerosList.classList.remove('hidden');
-                } else {
-                    pasajerosList.classList.add('hidden');
-                }
+        if (trip?.status === 'holiday') {
+            subtitle.innerText = t('fixed.dia_festivo_marcado');
+            if (btnFestivo) {
+                btnFestivo.classList.remove('hidden');
+                btnFestivo.innerText = t('fixed.quitar_festivo');
+                btnFestivo.onclick = () => marcarEspecial('holiday');
+            }
+            if (btnNadie && hasRoutineOnDay) {
+                btnNadie.classList.remove('hidden');
+                btnNadie.onclick = () => marcarEspecial('canceled');
+            } else if (btnFestivo) {
+                btnFestivo.classList.add('col-span-2');
+            }
+        } else if (trip?.status === 'canceled') {
+            subtitle.innerText = t('fixed.viaje_cancelado_op');
+            if (btnFestivo) {
+                btnFestivo.classList.remove('hidden');
+                btnFestivo.onclick = () => marcarEspecial('holiday');
+            }
+            if (btnNadie) {
+                btnNadie.classList.remove('hidden');
+                btnNadie.innerText = t('fixed.quitar_nadie');
+                btnNadie.onclick = () => marcarEspecial('canceled');
+            }
+        } else if (estaVacante) {
+            subtitle.innerText = t('fixed.pending_relevo');
+            if (!esMiTurno && btnRelevar) {
+                btnRelevar.classList.remove('hidden');
+                btnRelevar.onclick = tomarRelevo;
+            }
+            if (btnFestivo) {
+                btnFestivo.classList.remove('hidden');
+                btnFestivo.onclick = () => marcarEspecial('holiday');
+            }
+            if (btnNadie) {
+                btnNadie.classList.remove('hidden');
+                btnNadie.onclick = () => marcarEspecial('canceled');
+            }
+        } else if (esMiTurno) {
+            subtitle.innerText = t('fixed.te_toca_conducir');
+            if (btnPedirRelevo) {
+                btnPedirRelevo.classList.remove('hidden');
+                btnPedirRelevo.onclick = pedirRelevo;
+            }
+            if (btnFestivo) {
+                btnFestivo.classList.remove('hidden');
+                btnFestivo.onclick = () => marcarEspecial('holiday');
+            }
+            if (btnNadie) {
+                btnNadie.classList.remove('hidden');
+                btnNadie.onclick = () => marcarEspecial('canceled');
             }
 
-            if (esSoyCreador) {
-                if (btnEliminarViaje) {
-                    btnEliminarViaje.classList.remove('hidden');
-                    btnEliminarViaje.onclick = eliminarViajePuntual;
-                }
-            } else if (!yaEstoyUnido) {
-                const currentMember = state.members.find(m => m.user_id === currentUser.id);
-                const isOnLeave = currentMember?.is_on_leave || false;
+            const alguienMeDebe = state.debts?.some(d =>
+                d.creditor_id === currentUser.id && d.amount > 0
+            );
 
-                if (isOnLeave) {
-                    subtitle.innerText = t('fixed.no_unir_baja');
-                } else {
-                    btnUnirsePuntual?.classList.remove('hidden');
-                    btnUnirsePuntual.onclick = () => ejecutarUnionPuntual(trip);
-                }
-            } else {
-                btnBajarseViaje?.classList.remove('hidden');
-                btnBajarseViaje.onclick = () => bajarseViajePuntual(trip);
+            if (alguienMeDebe && btnCanjearDeuda) {
+                btnCanjearDeuda.classList.remove('hidden');
+                btnCanjearDeuda.onclick = abrirCanjeDeuda;
             }
         } else {
-            if (pasajerosList) pasajerosList.classList.add('hidden');
-
-            if (trip?.status === 'holiday') {
-                subtitle.innerText = t('fixed.dia_festivo_marcado');
-                if (btnFestivo) {
-                    btnFestivo.classList.remove('hidden');
-                    btnFestivo.innerText = t('fixed.quitar_festivo');
-                    btnFestivo.onclick = () => marcarEspecial('holiday');
-                }
-                if (btnNadie) {
-                    btnNadie.classList.remove('hidden');
-                    btnNadie.onclick = () => marcarEspecial('canceled');
-                }
-            } else if (trip?.status === 'canceled') {
-                subtitle.innerText = t('fixed.viaje_cancelado_op');
-                if (btnFestivo) {
-                    btnFestivo.classList.remove('hidden');
-                    btnFestivo.onclick = () => marcarEspecial('holiday');
-                }
-                if (btnNadie) {
-                    btnNadie.classList.remove('hidden');
-                    btnNadie.innerText = t('fixed.quitar_nadie');
-                    btnNadie.onclick = () => marcarEspecial('canceled');
-                }
-            } else if (estaVacante) {
-                subtitle.innerText = t('fixed.pending_relevo');
-                if (!esMiTurno && btnRelevar) {
-                    btnRelevar.classList.remove('hidden');
-                    btnRelevar.onclick = tomarRelevo;
-                }
-                if (btnFestivo) {
-                    btnFestivo.classList.remove('hidden');
-                    btnFestivo.onclick = () => marcarEspecial('holiday');
-                }
-                if (btnNadie) {
-                    btnNadie.classList.remove('hidden');
-                    btnNadie.onclick = () => marcarEspecial('canceled');
-                }
-            } else if (esMiTurno) {
-                subtitle.innerText = t('fixed.te_toca_conducir');
-                if (btnPedirRelevo) {
-                    btnPedirRelevo.classList.remove('hidden');
-                    btnPedirRelevo.onclick = pedirRelevo;
-                }
-                if (btnFestivo) {
-                    btnFestivo.classList.remove('hidden');
-                    btnFestivo.onclick = () => marcarEspecial('holiday');
-                }
-                if (btnNadie) {
-                    btnNadie.classList.remove('hidden');
-                    btnNadie.onclick = () => marcarEspecial('canceled');
-                }
-
-                const alguienMeDebe = state.debts?.some(d =>
-                    d.creditor_id === currentUser.id && d.amount > 0
-                );
-
-                if (alguienMeDebe && btnCanjearDeuda) {
-                    btnCanjearDeuda.classList.remove('hidden');
-                    btnCanjearDeuda.onclick = abrirCanjeDeuda;
-                }
-            } else {
-                const d = state.members.find(m => m.user_id === driverId);
-                subtitle.innerText = t('fixed.conduce') + " " + (d?.display_name || '---');
-                if (btnFestivo) {
-                    btnFestivo.classList.remove('hidden');
-                    btnFestivo.onclick = () => marcarEspecial('holiday');
-                }
-                if (btnNadie) {
-                    btnNadie.classList.remove('hidden');
-                    btnNadie.onclick = () => marcarEspecial('canceled');
-                }
+            const d = state.members.find(m => m.user_id === driverId);
+            subtitle.innerText = t('fixed.conduce') + " " + (d?.display_name || '---');
+            if (btnFestivo) {
+                btnFestivo.classList.remove('hidden');
+                btnFestivo.onclick = () => marcarEspecial('holiday');
+            }
+            if (btnNadie) {
+                btnNadie.classList.remove('hidden');
+                btnNadie.onclick = () => marcarEspecial('canceled');
             }
         }
     }

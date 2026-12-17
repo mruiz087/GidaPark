@@ -281,6 +281,10 @@ async function loadTodayDashboard() {
                 state.members = prevMembers;
                 state.trips = prevTrips;
 
+                const singleTrips = (trip?.type === 'single' && typeof getSingleTripsFromRow === 'function')
+                    ? getSingleTripsFromRow(trip)
+                    : [];
+
                 if (trip?.status === 'holiday') {
                     statusHtml = `<span class="text-amber-300 font-bold">${t('fixed.dia_festivo')}${nextFixedPart}</span>`;
                 } else if (trip?.status === 'canceled') {
@@ -288,6 +292,22 @@ async function loadTodayDashboard() {
                 } else if (trip?.status === 'pending_relevo') {
                     statusHtml = `<span class="text-red-400 font-black animate-pulse"><i class="fas fa-exclamation-triangle mr-1"></i> ${t('shared.estado_relevo_pendiente')}</span>`;
                     highlightClass = 'border-red-500/40 bg-red-950/20';
+                } else if (trip?.type === 'single' && singleTrips.length > 0) {
+                    const myDriveTrip = singleTrips.find(st => st.driverId === currentUser.id);
+                    const myPassTrip = singleTrips.find(st => st.pasajeros.includes(currentUser.id));
+
+                    if (myDriveTrip) {
+                        statusHtml = `<span class="text-emerald-400 font-black"><i class="fas fa-car mr-1"></i> ${t('shared.te_toca_conducir_hoy')}</span>`;
+                        highlightClass = 'border-emerald-500/40 bg-emerald-950/20';
+                    } else if (myPassTrip) {
+                        const drv = (mems || []).find(m => m.user_id === myPassTrip.driverId);
+                        statusHtml = `<span class="text-indigo-300 font-bold"><i class="fas fa-check-circle mr-1"></i> ${t('fixed.viaje_hoy_con')} <strong class="text-white">${escapeHtml(drv?.display_name || '---')}</strong></span>`;
+                    } else if (singleTrips.length > 1) {
+                        statusHtml = `<span class="text-amber-300 font-bold"><i class="fas fa-car mr-1"></i> ${singleTrips.length} ${t('fixed.varios_viajes_hoy')}</span>`;
+                    } else {
+                        const drv = (mems || []).find(m => m.user_id === singleTrips[0].driverId);
+                        statusHtml = `<span class="text-slate-300 font-bold">${t('shared.conduce_hoy')} <strong class="text-white">${escapeHtml(drv?.display_name || '---')}</strong></span>`;
+                    }
                 } else if (effectiveDriverId === currentUser.id) {
                     statusHtml = `<span class="text-emerald-400 font-black"><i class="fas fa-car mr-1"></i> ${t('shared.te_toca_conducir_hoy')}</span>`;
                     highlightClass = 'border-emerald-500/40 bg-emerald-950/20';

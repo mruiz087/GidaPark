@@ -60,6 +60,64 @@ function wasOnLeaveOn(member, dateStr) {
     return false;
 }
 
+/**
+ * Normalizes a fixed_trips row of type 'single' into an array of sub-trips.
+ * Primary trip lives on top-level fields (effective_id, creator_id, metadata.pasajeros);
+ * additional drivers on the same day live in metadata.extra_trips.
+ */
+function getSingleTripsFromRow(tripRow) {
+    if (!tripRow || tripRow.type !== 'single') return [];
+    const trips = [];
+    const primaryDriver = tripRow.effective_id || tripRow.creator_id;
+    if (primaryDriver) {
+        trips.push({
+            id: 'primary',
+            driverId: primaryDriver,
+            creatorId: tripRow.creator_id || primaryDriver,
+            pasajeros: Array.isArray(tripRow.metadata?.pasajeros) ? [...tripRow.metadata.pasajeros] : []
+        });
+    }
+    const extra = Array.isArray(tripRow.metadata?.extra_trips) ? tripRow.metadata.extra_trips : [];
+    extra.forEach((sub, idx) => {
+        if (!sub || !sub.driverId) return;
+        trips.push({
+            id: sub.id || `extra_${idx}`,
+            driverId: sub.driverId,
+            creatorId: sub.creatorId || sub.driverId,
+            pasajeros: Array.isArray(sub.pasajeros) ? [...sub.pasajeros] : []
+        });
+    });
+    return trips;
+}
+
+/**
+ * Serializes a list of normalized single trips back into fixed_trips row fields.
+ * Returns null if no trips remain (caller should delete the row).
+ */
+function serializeSingleTripsToRow(tripsList, existingMetadata = {}) {
+    if (!Array.isArray(tripsList) || tripsList.length === 0) return null;
+    const [primary, ...rest] = tripsList;
+    const cleanMeta = { ...(existingMetadata || {}) };
+    cleanMeta.pasajeros = Array.isArray(primary.pasajeros) ? [...primary.pasajeros] : [];
+    if (rest.length > 0) {
+        cleanMeta.extra_trips = rest.map((sub, idx) => ({
+            id: sub.id && sub.id !== 'primary' ? sub.id : `trip_${Date.now()}_${idx}`,
+            driverId: sub.driverId,
+            creatorId: sub.creatorId || sub.driverId,
+            pasajeros: Array.isArray(sub.pasajeros) ? [...sub.pasajeros] : []
+        }));
+    } else {
+        delete cleanMeta.extra_trips;
+    }
+    return {
+        status: 'substituted',
+        effective_id: primary.driverId,
+        creator_id: primary.creatorId || primary.driverId,
+        type: 'single',
+        metadata: cleanMeta
+    };
+}
+
 Object.assign(window, {
     selectedDays,
     todayStr,
@@ -67,5 +125,7 @@ Object.assign(window, {
     parseLocalDate,
     isPastDateStr,
     assertNotPastDate,
-    wasOnLeaveOn
+    wasOnLeaveOn,
+    getSingleTripsFromRow,
+    serializeSingleTripsToRow
 });

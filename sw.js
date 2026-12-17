@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gidapark-v3.3';
+const CACHE_NAME = 'gidapark-v3.4';
 const assets = [
     'index.html',
     'manifest.json',

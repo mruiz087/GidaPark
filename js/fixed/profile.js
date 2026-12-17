@@ -11,9 +11,8 @@ async function clearFutureDriverOverrides(userId, fromDateStr) {
     if (!currentGroupId || !userId || !fromDateStr) return;
 
     const { data: futureTrips, error } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
-        .select('id, date, effective_id, type, status')
+        .select('*')
         .eq('group_id', currentGroupId)
-        .eq('effective_id', userId)
         .gte('date', fromDateStr);
 
     if (error) {
@@ -21,16 +20,48 @@ async function clearFutureDriverOverrides(userId, fromDateStr) {
         return;
     }
 
+    let hadDebtsToRevert = false;
+
     for (const trip of (futureTrips || [])) {
-        const payload = trip.type === 'single'
-            ? { effective_id: null, status: 'canceled' }
-            : { effective_id: null, status: 'pending_relevo' };
+        if (trip.type === 'single') {
+            const tripsList = typeof getSingleTripsFromRow === 'function' ? getSingleTripsFromRow(trip) : [];
+            const mySub = tripsList.find(st => st.driverId === userId);
+            if (!mySub) continue;
 
-        const { error: updErr } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
-            .update(payload)
-            .eq('id', trip.id);
+            for (const pId of (mySub.pasajeros || [])) {
+                if (typeof revertirDeudaPuntual === 'function') {
+                    await revertirDeudaPuntual(currentGroupId, userId, pId, true);
+                    hadDebtsToRevert = true;
+                }
+            }
 
-        if (updErr) console.warn('Error clearing future driver override:', trip.id, updErr);
+            const remaining = tripsList.filter(st => st.id !== mySub.id);
+            const serialized = typeof serializeSingleTripsToRow === 'function'
+                ? serializeSingleTripsToRow(remaining, trip.metadata)
+                : null;
+
+            if (!serialized) {
+                const { error: delErr } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                    .delete()
+                    .eq('id', trip.id);
+                if (delErr) console.warn('Error deleting empty single trip on leave:', trip.id, delErr);
+            } else {
+                const { error: updErr } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                    .update(serialized)
+                    .eq('id', trip.id);
+                if (updErr) console.warn('Error updating multi-single trip on leave:', trip.id, updErr);
+            }
+        } else if (trip.effective_id === userId) {
+            const { error: updErr } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                .update({ effective_id: null, status: 'pending_relevo' })
+                .eq('id', trip.id);
+
+            if (updErr) console.warn('Error clearing future driver override:', trip.id, updErr);
+        }
+    }
+
+    if (hadDebtsToRevert && typeof simplificarDeudas === 'function') {
+        await simplificarDeudas(currentGroupId);
     }
 }
 

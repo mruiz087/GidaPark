@@ -240,21 +240,81 @@ async function ejecutarCanje(deuda, date) {
     }
 }
 
-async function ejecutarUnionPuntual(trip) {
+async function revertirDeudaPuntual(groupId, creditorId, debtorId, skipSimplify = false) {
+    if (!groupId || !creditorId || !debtorId || creditorId === debtorId) return;
+
+    const { data: existingDebt } = await _supabase.schema('fixed_carpooling').from('fixed_debts')
+        .select('*')
+        .eq('group_id', groupId)
+        .eq('creditor_id', creditorId)
+        .eq('debtor_id', debtorId)
+        .maybeSingle();
+
+    if (existingDebt) {
+        if ((existingDebt.amount || 0) > 1) {
+            await _supabase.schema('fixed_carpooling').from('fixed_debts')
+                .update({ amount: existingDebt.amount - 1 })
+                .eq('id', existingDebt.id);
+        } else {
+            await _supabase.schema('fixed_carpooling').from('fixed_debts')
+                .delete()
+                .eq('id', existingDebt.id);
+        }
+    } else {
+        // Debt may have been netted/chained via simplificarDeudas: add inverse 1-unit debt and simplify
+        const { data: inverseDebt } = await _supabase.schema('fixed_carpooling').from('fixed_debts')
+            .select('*')
+            .eq('group_id', groupId)
+            .eq('creditor_id', debtorId)
+            .eq('debtor_id', creditorId)
+            .maybeSingle();
+
+        if (inverseDebt) {
+            await _supabase.schema('fixed_carpooling').from('fixed_debts')
+                .update({ amount: (inverseDebt.amount || 0) + 1 })
+                .eq('id', inverseDebt.id);
+        } else {
+            await _supabase.schema('fixed_carpooling').from('fixed_debts').insert({
+                group_id: groupId,
+                creditor_id: debtorId,
+                debtor_id: creditorId,
+                amount: 1
+            });
+        }
+    }
+
+    if (!skipSimplify) {
+        await simplificarDeudas(groupId);
+    }
+}
+
+async function ejecutarUnionPuntual(trip, targetTripId = 'primary') {
     if (trip?.date && !assertNotPastDate(trip.date)) return;
     try {
-        const pasajeros = trip.metadata?.pasajeros || [];
-
-        if (pasajeros.includes(currentUser.id)) {
-            showToast(t('fixed.ya_partes_viaje'), "info");
-            cerrarModal();
+        const tripsList = getSingleTripsFromRow(trip);
+        const target = tripsList.find(st => st.id === targetTripId) || tripsList[0];
+        if (!target) {
+            showToast(t('fixed.viaje_no_encontrado'), 'error');
             return;
         }
 
-        pasajeros.push(currentUser.id);
+        const isAlreadyDriver = tripsList.some(st => st.driverId === currentUser.id);
+        if (isAlreadyDriver) {
+            showToast(t('fixed.ya_eres_conductor'), 'warning');
+            return;
+        }
 
+        const alreadyPassengerInOther = tripsList.some(st => st.pasajeros.includes(currentUser.id));
+        if (alreadyPassengerInOther) {
+            showToast(target.pasajeros.includes(currentUser.id) ? t('fixed.ya_partes_viaje') : t('fixed.ya_eres_pasajero'), 'info');
+            return;
+        }
+
+        target.pasajeros.push(currentUser.id);
+
+        const serialized = serializeSingleTripsToRow(tripsList, trip.metadata);
         const { error: tripError } = await _supabase.schema('fixed_carpooling').from('fixed_trips').update({
-            metadata: { ...trip.metadata, pasajeros: pasajeros }
+            metadata: serialized.metadata
         }).eq('id', trip.id);
 
         if (tripError) throw tripError;
@@ -262,16 +322,18 @@ async function ejecutarUnionPuntual(trip) {
         const { data: existingDebt } = await _supabase.schema('fixed_carpooling').from('fixed_debts')
             .select('*')
             .eq('group_id', currentGroup.id)
-            .eq('creditor_id', trip.effective_id)
+            .eq('creditor_id', target.driverId)
             .eq('debtor_id', currentUser.id)
             .maybeSingle();
 
         if (existingDebt) {
-            await _supabase.schema('fixed_carpooling').from('fixed_debts').update({ amount: (existingDebt.amount || 0) + 1 }).eq('id', existingDebt.id);
+            await _supabase.schema('fixed_carpooling').from('fixed_debts')
+                .update({ amount: (existingDebt.amount || 0) + 1 })
+                .eq('id', existingDebt.id);
         } else {
             await _supabase.schema('fixed_carpooling').from('fixed_debts').insert({
                 group_id: currentGroup.id,
-                creditor_id: trip.effective_id,
+                creditor_id: target.driverId,
                 debtor_id: currentUser.id,
                 amount: 1
             });
@@ -415,6 +477,7 @@ Object.assign(window, {
     abrirCanjeDeuda,
     ejecutarCanje,
     ejecutarUnionPuntual,
+    revertirDeudaPuntual,
     abrirCrearDeuda,
     crearDeudaManual,
     abrirTablaDeudas,

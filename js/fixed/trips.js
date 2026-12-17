@@ -2,21 +2,87 @@
 
 async function crearViajePuntualDirecto(date) {
     if (!assertNotPastDate(date)) return;
+    if (!currentGroup || !currentUser) return;
 
-    const { error } = await _supabase.schema('fixed_carpooling').from('fixed_trips').insert({
-        group_id: currentGroup.id,
-        date: date,
-        status: 'substituted',
-        effective_id: currentUser.id,
-        type: 'single',
-        creator_id: currentUser.id
-    });
+    const currentMember = state.members.find(m => m.user_id === currentUser.id);
+    if (currentMember?.is_on_leave) {
+        showToast(t('fixed.no_crear_baja'), 'warning');
+        return;
+    }
 
-    if (!error) {
+    if (typeof getRecommendedDriver === 'function' && getRecommendedDriver(date)) {
+        showToast(t('fixed.sin_permisos'), 'warning');
+        return;
+    }
+
+    try {
+        const { data: existing, error: fetchError } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+            .select('*')
+            .eq('group_id', currentGroup.id)
+            .eq('date', date)
+            .maybeSingle();
+
+        if (fetchError) throw fetchError;
+
+        let opResult;
+        if (existing) {
+            if (existing.status === 'holiday' || existing.status === 'canceled') {
+                showToast(existing.status === 'holiday' ? t('fixed.dia_festivo_marcado') : t('fixed.viaje_cancelado_op'), 'info');
+                return;
+            }
+
+            if (existing.type === 'single') {
+                const tripsList = getSingleTripsFromRow(existing);
+                if (tripsList.some(st => st.driverId === currentUser.id)) {
+                    showToast(t('fixed.ya_eres_conductor'), 'warning');
+                    return;
+                }
+                if (tripsList.some(st => st.pasajeros.includes(currentUser.id))) {
+                    showToast(t('fixed.ya_eres_pasajero'), 'warning');
+                    return;
+                }
+
+                tripsList.push({
+                    id: `trip_${Date.now()}`,
+                    driverId: currentUser.id,
+                    creatorId: currentUser.id,
+                    pasajeros: []
+                });
+
+                const serialized = serializeSingleTripsToRow(tripsList, existing.metadata);
+                opResult = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                    .update(serialized)
+                    .eq('id', existing.id);
+            } else {
+                opResult = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                    .update({
+                        status: 'substituted',
+                        effective_id: currentUser.id,
+                        type: 'single',
+                        creator_id: currentUser.id,
+                        metadata: { pasajeros: [] }
+                    })
+                    .eq('id', existing.id);
+            }
+        } else {
+            opResult = await _supabase.schema('fixed_carpooling').from('fixed_trips').insert({
+                group_id: currentGroup.id,
+                date: date,
+                status: 'substituted',
+                effective_id: currentUser.id,
+                type: 'single',
+                creator_id: currentUser.id,
+                metadata: { pasajeros: [] }
+            });
+        }
+
+        if (opResult.error) throw opResult.error;
+
         showToast(t('fixed.viaje_puntual_creado'), 'success');
         await refreshFixedData();
         cerrarModal();
-    } else {
+    } catch (err) {
+        console.error('Error en crearViajePuntualDirecto:', err);
         showToast(t('fixed.error_guardar'), 'error');
     }
 }
@@ -201,7 +267,7 @@ async function marcarEspecial(tipo) {
 
     try {
         const { data: existing } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
-            .select('id, status')
+            .select('*')
             .eq('group_id', currentGroupId)
             .eq('date', dateStr)
             .maybeSingle();
@@ -210,13 +276,33 @@ async function marcarEspecial(tipo) {
             await _supabase.schema('fixed_carpooling').from('fixed_trips').delete().eq('id', existing.id);
             showToast(t('fixed.estado_revertido'), 'info');
         } else {
+            if (existing?.type === 'single') {
+                const tripsList = getSingleTripsFromRow(existing);
+                if (tripsList.length > 0 && tipo === 'holiday') {
+                    const confirmed = await showConfirm(t('fixed.confirm_festivo_anula_puntuales'));
+                    if (!confirmed) return;
+                }
+
+                let hadDebtsToRevert = false;
+                for (const sub of tripsList) {
+                    for (const pasajeroId of (sub.pasajeros || [])) {
+                        await revertirDeudaPuntual(currentGroupId, sub.driverId, pasajeroId, true);
+                        hadDebtsToRevert = true;
+                    }
+                }
+                if (hadDebtsToRevert) {
+                    await simplificarDeudas(currentGroupId);
+                }
+            }
+
             const payload = {
                 group_id: currentGroupId,
                 date: dateStr,
                 status: tipo,
                 effective_id: null,
                 type: 'routine_mod',
-                creator_id: currentUser.id
+                creator_id: currentUser.id,
+                metadata: {}
             };
 
             if (existing) {
@@ -286,16 +372,19 @@ async function marcarBaja() {
             .maybeSingle();
 
         if (trip) {
-            if (trip.type === 'single' && trip.creator_id === currentUser.id) {
-                await _supabase.schema('fixed_carpooling').from('fixed_trips').delete().eq('id', trip.id);
-                showToast(t('fixed.viaje_eliminado'), 'info');
-            } else {
-                await _supabase.schema('fixed_carpooling').from('fixed_trips').update({
-                    effective_id: null,
-                    status: 'canceled'
-                }).eq('id', trip.id);
-                showToast(t('fixed.bajado_viaje'), 'info');
+            if (trip.type === 'single') {
+                const tripsList = getSingleTripsFromRow(trip);
+                const mySub = tripsList.find(st => st.driverId === currentUser.id || st.creatorId === currentUser.id);
+                if (mySub) {
+                    await eliminarViajePuntual(mySub.id);
+                    return;
+                }
             }
+            await _supabase.schema('fixed_carpooling').from('fixed_trips').update({
+                effective_id: null,
+                status: 'canceled'
+            }).eq('id', trip.id);
+            showToast(t('fixed.bajado_viaje'), 'info');
         } else {
             await _supabase.schema('fixed_carpooling').from('fixed_trips').insert({
                 group_id: currentGroupId,
@@ -315,7 +404,7 @@ async function marcarBaja() {
     }
 }
 
-async function eliminarViajePuntual() {
+async function eliminarViajePuntual(targetTripId = 'primary') {
     const modal = document.getElementById('modal-viaje');
     const dateStr = modal.dataset.date;
 
@@ -330,14 +419,16 @@ async function eliminarViajePuntual() {
             .select('*')
             .eq('group_id', currentGroupId)
             .eq('date', dateStr)
-            .single();
+            .maybeSingle();
 
-        if (fetchError || !trip) {
+        if (fetchError || !trip || trip.type !== 'single') {
             showToast(t('fixed.viaje_no_encontrado'), 'error');
             return;
         }
 
-        if (trip.type !== 'single' || trip.creator_id !== currentUser.id) {
+        const tripsList = getSingleTripsFromRow(trip);
+        const target = tripsList.find(st => st.id === targetTripId);
+        if (!target || (target.driverId !== currentUser.id && target.creatorId !== currentUser.id)) {
             showToast(t('fixed.sin_permisos'), 'error');
             return;
         }
@@ -345,21 +436,28 @@ async function eliminarViajePuntual() {
         const confirmed = await showConfirm(`${t('fixed.confirm_elim_viaje')}\n\n${t('fixed.elim_viaje_desc')}`);
         if (!confirmed) return;
 
-        const pasajeros = trip.metadata?.pasajeros || [];
-
+        const pasajeros = target.pasajeros || [];
         for (const pasajeroId of pasajeros) {
-            await _supabase.schema('fixed_carpooling').from('fixed_debts')
-                .delete()
-                .eq('group_id', currentGroupId)
-                .eq('creditor_id', currentUser.id)
-                .eq('debtor_id', pasajeroId);
+            await revertirDeudaPuntual(currentGroupId, target.driverId, pasajeroId, true);
+        }
+        if (pasajeros.length > 0) {
+            await simplificarDeudas(currentGroupId);
         }
 
-        const { error: tripError } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
-            .delete()
-            .eq('id', trip.id);
+        const remaining = tripsList.filter(st => st.id !== target.id);
+        const serialized = serializeSingleTripsToRow(remaining, trip.metadata);
 
-        if (tripError) throw tripError;
+        if (!serialized) {
+            const { error: delError } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                .delete()
+                .eq('id', trip.id);
+            if (delError) throw delError;
+        } else {
+            const { error: updError } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                .update(serialized)
+                .eq('id', trip.id);
+            if (updError) throw updError;
+        }
 
         showToast(t('fixed.viaje_eliminado'), 'success');
         await refreshFixedData();
@@ -371,29 +469,39 @@ async function eliminarViajePuntual() {
     }
 }
 
-async function bajarseViajePuntual(trip) {
+async function bajarseViajePuntual(trip, targetTripId = 'primary') {
     if (trip?.date && !assertNotPastDate(trip.date)) return;
     if (!await showConfirm(`${t('fixed.confirm_bajarse')}\n\n${t('fixed.baj_descri')}`)) return;
 
     try {
-        const pasajeros = trip.metadata?.pasajeros || [];
-        const nuevosPasajeros = pasajeros.filter(p => p !== currentUser.id);
+        let freshTrip = trip;
+        if (trip?.id) {
+            const { data } = await _supabase.schema('fixed_carpooling').from('fixed_trips')
+                .select('*')
+                .eq('id', trip.id)
+                .maybeSingle();
+            if (data) freshTrip = data;
+        }
+
+        const tripsList = getSingleTripsFromRow(freshTrip);
+        const target = tripsList.find(st => st.id === targetTripId)
+            || tripsList.find(st => st.pasajeros.includes(currentUser.id));
+
+        if (!target) {
+            showToast(t('fixed.viaje_no_encontrado'), 'error');
+            return;
+        }
+
+        target.pasajeros = target.pasajeros.filter(p => p !== currentUser.id);
+        const serialized = serializeSingleTripsToRow(tripsList, freshTrip.metadata);
 
         const { error: tripError } = await _supabase.schema('fixed_carpooling').from('fixed_trips').update({
-            metadata: { ...trip.metadata, pasajeros: nuevosPasajeros }
-        }).eq('id', trip.id);
+            metadata: serialized.metadata
+        }).eq('id', freshTrip.id);
 
         if (tripError) throw tripError;
 
-        const { error: debtError } = await _supabase.schema('fixed_carpooling').from('fixed_debts')
-            .delete()
-            .eq('group_id', currentGroup.id)
-            .eq('creditor_id', trip.effective_id)
-            .eq('debtor_id', currentUser.id);
-
-        if (debtError && debtError.code !== 'PGRST116') {
-            throw debtError;
-        }
+        await revertirDeudaPuntual(currentGroup.id, target.driverId, currentUser.id);
 
         showToast(t('fixed.bajado_viaje'), 'info');
         await refreshFixedData();
