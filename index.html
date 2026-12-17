@@ -102,12 +102,28 @@
             border-color: #475569;
         }
 
+        .weekend-day {
+            background: repeating-linear-gradient(
+                -45deg,
+                rgba(15, 23, 42, 0.95) 0px,
+                rgba(15, 23, 42, 0.95) 5px,
+                rgba(30, 41, 59, 0.48) 5px,
+                rgba(30, 41, 59, 0.48) 10px
+            );
+            border-style: dashed;
+            border-color: rgba(71, 85, 105, 0.42);
+            color: #64748b;
+        }
+
         .has-trips {
+            border-style: solid;
             border-color: #6366f1;
             background: rgba(99, 102, 241, 0.12);
+            color: #f8fafc;
         }
 
         .driving-day {
+            border-style: solid;
             border-color: #10b981;
             background: rgba(16, 185, 129, 0.18) !important;
             color: #10b981;
@@ -115,6 +131,7 @@
         }
 
         .selected-day {
+            border-style: solid !important;
             background: #6366f1 !important;
             color: white !important;
             border-color: #a5b4fc !important;
@@ -158,6 +175,28 @@
 
         .fixed-day-cell:active {
             transform: scale(0.95);
+        }
+
+        .fixed-day-weekend {
+            background: repeating-linear-gradient(
+                -45deg,
+                rgba(15, 23, 42, 0.95) 0px,
+                rgba(15, 23, 42, 0.95) 5px,
+                rgba(30, 41, 59, 0.48) 5px,
+                rgba(30, 41, 59, 0.48) 10px
+            );
+            border: 2px dashed rgba(71, 85, 105, 0.42);
+        }
+
+        .parking-weekend-row {
+            background: repeating-linear-gradient(
+                -45deg,
+                rgba(15, 23, 42, 0.94) 0px,
+                rgba(15, 23, 42, 0.94) 6px,
+                rgba(30, 41, 59, 0.45) 6px,
+                rgba(30, 41, 59, 0.45) 12px
+            );
+            border-style: dashed;
         }
 
         .fixed-day-past {
@@ -1284,32 +1323,32 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="js/shared/config.js?v=3.4"></script>
-    <script src="js/shared/i18n.js?v=3.4"></script>
-    <script src="js/shared/utils.js?v=3.4"></script>
-    <script src="js/shared/router.js?v=3.4"></script>
+    <script src="js/shared/config.js?v=3.5"></script>
+    <script src="js/shared/i18n.js?v=3.5"></script>
+    <script src="js/shared/utils.js?v=3.5"></script>
+    <script src="js/shared/router.js?v=3.5"></script>
 
     <!-- Flexible modules -->
-    <script src="js/flexible/api.js?v=3.4"></script>
-    <script src="js/flexible/ui.js?v=3.4"></script>
+    <script src="js/flexible/api.js?v=3.5"></script>
+    <script src="js/flexible/ui.js?v=3.5"></script>
 
     <!-- Fixed modules -->
-    <script src="js/fixed/config.js?v=3.4"></script>
-    <script src="js/fixed/utils.js?v=3.4"></script>
-    <script src="js/fixed/groups.js?v=3.4"></script>
-    <script src="js/fixed/calendar.js?v=3.4"></script>
-    <script src="js/fixed/trips.js?v=3.4"></script>
-    <script src="js/fixed/debts.js?v=3.4"></script>
-    <script src="js/fixed/modals.js?v=3.4"></script>
-    <script src="js/fixed/profile.js?v=3.4"></script>
+    <script src="js/fixed/config.js?v=3.5"></script>
+    <script src="js/fixed/utils.js?v=3.5"></script>
+    <script src="js/fixed/groups.js?v=3.5"></script>
+    <script src="js/fixed/calendar.js?v=3.5"></script>
+    <script src="js/fixed/trips.js?v=3.5"></script>
+    <script src="js/fixed/debts.js?v=3.5"></script>
+    <script src="js/fixed/modals.js?v=3.5"></script>
+    <script src="js/fixed/profile.js?v=3.5"></script>
 
     <!-- Parking modules -->
-    <script src="js/parking/logic.js?v=3.4"></script>
-    <script src="js/parking/groups.js?v=3.4"></script>
-    <script src="js/parking/ui.js?v=3.4"></script>
+    <script src="js/parking/logic.js?v=3.5"></script>
+    <script src="js/parking/groups.js?v=3.5"></script>
+    <script src="js/parking/ui.js?v=3.5"></script>
 
     <!-- App initialization (must be last) -->
-    <script src="js/shared/app.js?v=3.4"></script>
+    <script src="js/shared/app.js?v=3.5"></script>
 </body>
 
 </html>

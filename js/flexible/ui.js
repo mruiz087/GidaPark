@@ -95,7 +95,7 @@ function renderCalendarUI() {
 
     const headerGrid = document.getElementById('flex-calendar-weekdays');
     if (headerGrid && Array.isArray(daysArr)) {
-        headerGrid.innerHTML = daysArr.slice(1).concat(daysArr[0]).map(d => `<div>${d}</div>`).join('');
+        headerGrid.innerHTML = daysArr.slice(1).concat(daysArr[0]).map((d, idx) => `<div class="${idx >= 5 ? 'text-slate-600' : ''}">${d}</div>`).join('');
     }
 
     const days = new Date(year, month + 1, 0).getDate();
@@ -105,9 +105,12 @@ function renderCalendarUI() {
     for (let i = 0; i < offset; i++) container.innerHTML += `<div></div>`;
     for (let d = 1; d <= days; d++) {
         const ds = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const cellDate = new Date(year, month, d);
+        const dayOfWeek = cellDate.getDay();
+        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
         const dayTrips = allTrips.filter(t => t.date === ds);
         const isDriving = dayTrips.some(t => t.real_driver_id === user.id);
-        const isPast = new Date(year, month, d) < today;
+        const isPast = cellDate < today;
         const isToday = ds === todayLocal;
 
         let statusClass = '';
@@ -119,7 +122,7 @@ function renderCalendarUI() {
             : '';
 
         container.innerHTML += `
-            <div onclick="selectDay('${ds}', ${isPast})" class="day-cell flex-col relative ${statusClass} ${selectedDate === ds ? 'selected-day' : ''} ${isToday ? 'today' : ''} ${isPast ? 'day-past' : ''}">
+            <div onclick="selectDay('${ds}', ${isPast})" class="day-cell flex-col relative ${isWeekend ? 'weekend-day' : ''} ${statusClass} ${selectedDate === ds ? 'selected-day' : ''} ${isToday ? 'today' : ''} ${isPast ? 'day-past' : ''}">
                 <b>${d}</b>
                 ${tripBadge}
             </div>`;

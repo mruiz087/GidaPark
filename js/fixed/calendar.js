@@ -32,7 +32,7 @@ async function renderFixedCalendar() {
     const daysArr = t('days');
     const headerGrid = document.getElementById('fixed-calendar-weekdays');
     if (headerGrid && Array.isArray(daysArr)) {
-        headerGrid.innerHTML = daysArr.slice(1).concat(daysArr[0]).map(d => `<div>${d}</div>`).join('');
+        headerGrid.innerHTML = daysArr.slice(1).concat(daysArr[0]).map((d, idx) => `<div class="${idx >= 5 ? 'text-slate-600' : ''}">${d}</div>`).join('');
     }
 
     const firstDay = new Date(y, m, 1).getDay();
@@ -44,6 +44,8 @@ async function renderFixedCalendar() {
     for (let i = 1; i <= daysInMonth; i++) {
         const dStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
         const cellDate = new Date(y, m, i);
+        const dayOfWeek = cellDate.getDay();
+        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
         const isPast = cellDate < today;
         const isToday = cellDate.getTime() === today.getTime();
 
@@ -52,9 +54,10 @@ async function renderFixedCalendar() {
         let driverId = trip?.effective_id !== undefined ? trip.effective_id : defaultDriverId;
 
         const cell = document.createElement('div');
-        cell.className = `fixed-day-cell ${isPast ? 'fixed-day-past' : ''} ${isToday ? 'today' : ''} flex flex-col items-center justify-center relative`;
+        cell.className = `fixed-day-cell ${isWeekend ? 'fixed-day-weekend' : ''} ${isPast ? 'fixed-day-past' : ''} ${isToday ? 'today' : ''} flex flex-col items-center justify-center relative`;
 
         if (trip?.status === 'holiday') {
+            cell.style.borderStyle = 'solid';
             cell.style.backgroundColor = '#7f1d1d';
             cell.style.borderColor = '#ef4444';
             cell.innerHTML = `
@@ -67,6 +70,7 @@ async function renderFixedCalendar() {
                 <i class="fas fa-times text-slate-500 text-[10px] mt-0.5"></i>
             `;
         } else if (trip?.status === 'pending_relevo') {
+            cell.style.borderStyle = 'solid';
             cell.classList.add('warning-bg');
             cell.innerHTML = `
                 <span class="text-[11px] font-bold text-white">${i}</span>
@@ -103,6 +107,7 @@ async function renderFixedCalendar() {
                 } else {
                     const onlyDriverId = singleTrips[0]?.driverId || driverId;
                     const driver = state.members.find(m => m.user_id === onlyDriverId);
+                    cell.style.borderStyle = 'solid';
                     cell.style.borderColor = driver?.color || '#334155';
                     cell.innerHTML = `
                         <span class="text-[11px] font-bold text-white">${i}</span>
@@ -111,6 +116,7 @@ async function renderFixedCalendar() {
                 }
             } else {
                 const driver = state.members.find(m => m.user_id === driverId);
+                cell.style.borderStyle = 'solid';
                 cell.style.borderColor = driver?.color || '#334155';
 
                 let symbol = '';
@@ -126,7 +132,7 @@ async function renderFixedCalendar() {
                 `;
             }
         } else {
-            cell.innerHTML = `<span class="text-[11px] font-bold text-slate-600">${i}</span>`;
+            cell.innerHTML = `<span class="text-[11px] font-bold ${isWeekend ? 'text-slate-600/80' : 'text-slate-600'}">${i}</span>`;
         }
 
         if (!isPast && window.abrirMenuViaje) cell.onclick = () => abrirMenuViaje(dStr, trip, driverId);

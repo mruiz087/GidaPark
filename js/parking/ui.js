@@ -79,11 +79,13 @@ function renderParkingCalendar() {
         const isFixedSpot = myAssign && myAssign.isFixedSpot;
         const isReserve = isMyTurn && !hasSpot;
 
+        const dayOfWeek = currentDate.getDay();
+        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
         const isToday = currentDate.getTime() === todayMidnight.getTime();
         const isPast = currentDate < todayMidnight;
         const attendingCount = assignments.filter(a => a.isAttending).length;
 
-        let statusBadge = `<span class="text-[10px] font-bold text-slate-500 uppercase">${t('parking.desapuntado')}</span>`;
+        let statusBadge = `<span class="text-[10px] font-bold ${isWeekend ? 'text-slate-600' : 'text-slate-500'} uppercase">${t('parking.desapuntado')}</span>`;
         if (hasSpot) {
             const difficultIcon = myAssign.isDifficultSpot
                 ? `<i class="fas fa-triangle-exclamation text-amber-400 text-[9px]" title="${escapeHtml(t('parking.plaza_dificil'))}"></i>`
@@ -94,14 +96,29 @@ function renderParkingCalendar() {
         }
 
         const dayLabel = currentDate.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' });
+        const rowSurfaceClass = isToday
+            ? 'bg-emerald-950/35 border-emerald-500/60 ring-1 ring-emerald-500/30'
+            : (isWeekend
+                ? `parking-weekend-row ${hasSpot ? 'border-emerald-500/25' : 'border-slate-700/60'}`
+                : (hasSpot ? 'bg-slate-900/70 border-emerald-500/25' : 'bg-slate-900/50 border-slate-800/90'));
+        const rowStateClass = isPast
+            ? 'opacity-40 cursor-not-allowed'
+            : `${isWeekend && !isToday && !hasSpot && !isReserve ? 'opacity-70 ' : ''}hover:border-slate-600 active:scale-[0.99]`;
+        const dotClass = isToday
+            ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+            : (hasSpot ? 'bg-emerald-500/60' : (isWeekend ? 'bg-slate-800 border border-slate-700' : 'bg-slate-700'));
+        const dayTextClass = isToday
+            ? 'text-emerald-300'
+            : (isWeekend && !hasSpot && !isReserve ? 'text-slate-400' : 'text-slate-100');
+
         agendaRows.push(`
             <button type="button" ${isPast ? 'disabled' : `onclick="window.openParkingDayDetail('${dateYMD}')"`}
-                class="w-full flex items-center justify-between px-4 py-3.5 rounded-2xl border transition-all text-left ${isToday ? 'bg-emerald-950/35 border-emerald-500/60 ring-1 ring-emerald-500/30' : (hasSpot ? 'bg-slate-900/70 border-emerald-500/25' : 'bg-slate-900/50 border-slate-800/90')} ${isPast ? 'opacity-40 cursor-not-allowed' : 'hover:border-slate-600 active:scale-[0.99]'}">
+                class="w-full flex items-center justify-between px-4 py-3.5 rounded-2xl border transition-all text-left ${rowSurfaceClass} ${rowStateClass}">
                 <div class="flex items-center gap-3 min-w-0">
-                    <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isToday ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : (hasSpot ? 'bg-emerald-500/60' : 'bg-slate-700')}"></span>
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}"></span>
                     <div class="flex flex-col min-w-0">
-                        <span class="text-xs font-black capitalize truncate ${isToday ? 'text-emerald-300' : 'text-slate-100'}">${escapeHtml(dayLabel)}</span>
-                        <span class="text-[10px] text-slate-500 font-bold"><i class="fas fa-users mr-1"></i>${attendingCount} ${t('parking.asistentes')}</span>
+                        <span class="text-xs font-black capitalize truncate ${dayTextClass}">${escapeHtml(dayLabel)}</span>
+                        <span class="text-[10px] ${isWeekend ? 'text-slate-600' : 'text-slate-500'} font-bold"><i class="fas fa-users mr-1"></i>${attendingCount} ${t('parking.asistentes')}</span>
                     </div>
                 </div>
                 <div class="shrink-0 ml-2">${statusBadge}</div>
